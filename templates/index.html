@@ -1,0 +1,584 @@
+<!DOCTYPE html>
+<html lang="ro">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AutoDocumente - Generator Diplome & Adeverinte</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+
+<div class="container py-4">
+    <h1 class="text-center mb-4">AutoDocumente</h1>
+    <p class="text-center text-muted mb-5">Generator automat de diplome, adeverinte si certificate</p>
+
+    <!-- ================================================================ -->
+    <!-- SECTIUNEA 1: Selectie Template                                   -->
+    <!-- ================================================================ -->
+    <div class="card mb-4">
+        <div class="card-header">
+            <h5 class="mb-0">1. Selecteaza Modelul de Document</h5>
+        </div>
+        <div class="card-body">
+            <!-- Template-uri existente din Modele/ -->
+            <div class="mb-3">
+                <label class="form-label">Alege un model existent:</label>
+                <select id="templateSelect" class="form-select" onchange="selectExistingTemplate()">
+                    <option value="">-- Selecteaza --</option>
+                </select>
+            </div>
+
+            <div class="text-center text-muted mb-3">sau</div>
+
+            <!-- Upload template nou -->
+            <div class="mb-3">
+                <label class="form-label">Incarca un model nou:</label>
+                <input type="file" id="templateFile" class="form-control"
+                       accept=".docx,.pdf,.txt,.md" onchange="uploadTemplate()">
+            </div>
+
+            <!-- Info template selectat -->
+            <div id="templateInfo" class="d-none">
+                <div class="alert alert-success">
+                    <strong>Model selectat:</strong> <span id="templateName"></span>
+                    <span id="templateType" class="badge bg-primary ms-2"></span>
+                </div>
+                <div>
+                    <strong>Placeholder-uri detectate:</strong>
+                    <div id="placeholdersList" class="mt-2"></div>
+                </div>
+            </div>
+
+            <!-- Eroare template -->
+            <div id="templateError" class="alert alert-danger d-none"></div>
+        </div>
+    </div>
+
+    <!-- ================================================================ -->
+    <!-- SECTIUNEA 2: Date Excel                                         -->
+    <!-- ================================================================ -->
+    <div class="card mb-4">
+        <div class="card-header">
+            <h5 class="mb-0">2. Incarca Datele Excel</h5>
+        </div>
+        <div class="card-body">
+            <div class="mb-3">
+                <label class="form-label">Fisier Excel (.xlsx):</label>
+                <input type="file" id="excelFile" class="form-control"
+                       accept=".xlsx,.xls" onchange="uploadExcel()">
+            </div>
+
+            <!-- Selectie sheet -->
+            <div id="sheetSelector" class="mb-3 d-none">
+                <label class="form-label">Sheet:</label>
+                <select id="sheetSelect" class="form-select" onchange="changeSheet()">
+                </select>
+            </div>
+
+            <!-- Preview date -->
+            <div id="excelPreview" class="d-none">
+                <div class="alert alert-info">
+                    <strong>Total randuri cu date:</strong> <span id="totalRows"></span>
+                </div>
+                <div class="table-responsive">
+                    <table id="previewTable" class="table table-sm table-bordered">
+                        <thead id="previewHead"></thead>
+                        <tbody id="previewBody"></tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- Eroare Excel -->
+            <div id="excelError" class="alert alert-danger d-none"></div>
+        </div>
+    </div>
+
+    <!-- ================================================================ -->
+    <!-- SECTIUNEA 3: Mapare Placeholder <-> Coloane Excel                -->
+    <!-- ================================================================ -->
+    <div id="mappingSection" class="card mb-4 d-none">
+        <div class="card-header">
+            <h5 class="mb-0">3. Verificare Mapare</h5>
+        </div>
+        <div class="card-body">
+            <p class="text-muted">Asociaza fiecare placeholder din template cu coloana corespunzatoare din Excel.</p>
+
+            <table class="table table-bordered">
+                <thead>
+                    <tr>
+                        <th>Placeholder (din template)</th>
+                        <th>Coloana Excel</th>
+                        <th>Status</th>
+                    </tr>
+                </thead>
+                <tbody id="mappingBody"></tbody>
+            </table>
+
+            <!-- Selectie coloane pentru numele fisierelor -->
+            <div class="mt-3">
+                <label class="form-label"><strong>Coloane pentru numele fisierelor generate:</strong></label>
+                <p class="text-muted small">Selecteaza coloanele care vor fi folosite in numele fiecarui fisier (ex: Adeverinta_Popescu_Ion.docx)</p>
+                <div id="nameColumnsSelect"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ================================================================ -->
+    <!-- SECTIUNEA 4: Generare                                           -->
+    <!-- ================================================================ -->
+    <div id="generateSection" class="card mb-4 d-none">
+        <div class="card-header">
+            <h5 class="mb-0">4. Genereaza Documente</h5>
+        </div>
+        <div class="card-body text-center">
+            <button id="generateBtn" class="btn btn-primary btn-lg" onclick="generateDocuments()">
+                Genereaza Tot
+            </button>
+
+            <!-- Progress -->
+            <div id="progressSection" class="mt-3 d-none">
+                <div class="spinner-border text-primary" role="status">
+                    <span class="visually-hidden">Se genereaza...</span>
+                </div>
+                <p class="mt-2">Se genereaza documentele... Te rog asteapta.</p>
+            </div>
+
+            <!-- Rezultat -->
+            <div id="resultSection" class="mt-3 d-none">
+                <div class="alert alert-success">
+                    <h5>Documentele au fost generate cu succes!</h5>
+                    <p>Fisierele au fost salvate si in folderul <code>Output/</code>.</p>
+                </div>
+            </div>
+
+            <!-- Eroare generare -->
+            <div id="generateError" class="alert alert-danger mt-3 d-none"></div>
+        </div>
+    </div>
+</div>
+
+<script>
+// =========================================================================
+// Stare globala a aplicatiei
+// =========================================================================
+let state = {
+    templatePath: null,       // Calea catre template-ul selectat
+    templateType: null,       // Tipul: docx, pdf, txt, md
+    placeholders: [],         // Lista de placeholder-uri gasite
+    excelPath: null,          // Calea catre fisierul Excel
+    excelHeaders: [],         // Capetele de tabel din Excel
+    sheetNames: [],           // Sheet-urile disponibile
+    totalRows: 0              // Numarul total de randuri
+};
+
+
+// =========================================================================
+// SECTIUNEA 1: Template
+// =========================================================================
+
+/**
+ * La incarcarea paginii, incarcam lista de template-uri existente din Modele/
+ */
+async function loadTemplateList() {
+    try {
+        const resp = await fetch('/api/templates');
+        const data = await resp.json();
+
+        const select = document.getElementById('templateSelect');
+        data.templates.forEach(t => {
+            const opt = document.createElement('option');
+            opt.value = t.name;
+            opt.textContent = `${t.name} (${t.type.toUpperCase()})`;
+            select.appendChild(opt);
+        });
+    } catch (err) {
+        console.error('Eroare la incarcarea template-urilor:', err);
+    }
+}
+
+/**
+ * Cand utilizatorul selecteaza un template existent din dropdown.
+ */
+async function selectExistingTemplate() {
+    const filename = document.getElementById('templateSelect').value;
+    if (!filename) return;
+
+    // Resetam upload-ul manual
+    document.getElementById('templateFile').value = '';
+
+    try {
+        const resp = await fetch('/api/select-template', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({filename})
+        });
+        const data = await resp.json();
+
+        if (data.error) {
+            showError('templateError', data.error);
+            return;
+        }
+
+        updateTemplateInfo(data);
+    } catch (err) {
+        showError('templateError', 'Eroare la selectarea template-ului.');
+    }
+}
+
+/**
+ * Cand utilizatorul uploadeaza un template nou.
+ */
+async function uploadTemplate() {
+    const fileInput = document.getElementById('templateFile');
+    if (!fileInput.files[0]) return;
+
+    // Resetam dropdown-ul
+    document.getElementById('templateSelect').value = '';
+
+    const formData = new FormData();
+    formData.append('file', fileInput.files[0]);
+
+    try {
+        const resp = await fetch('/api/upload-template', {
+            method: 'POST',
+            body: formData
+        });
+        const data = await resp.json();
+
+        if (data.error) {
+            showError('templateError', data.error);
+            return;
+        }
+
+        updateTemplateInfo(data);
+    } catch (err) {
+        showError('templateError', 'Eroare la incarcarea template-ului.');
+    }
+}
+
+/**
+ * Actualizeaza interfata cu informatiile template-ului selectat.
+ */
+function updateTemplateInfo(data) {
+    hideError('templateError');
+
+    state.templatePath = data.path;
+    state.templateType = data.type;
+    state.placeholders = data.placeholders;
+
+    document.getElementById('templateName').textContent = data.filename;
+    document.getElementById('templateType').textContent = data.type.toUpperCase();
+
+    // Afisam placeholder-urile ca badge-uri
+    const list = document.getElementById('placeholdersList');
+    if (data.placeholders.length > 0) {
+        list.innerHTML = data.placeholders.map(p =>
+            `<span class="badge bg-secondary me-1 mb-1">{${p}}</span>`
+        ).join('');
+    } else {
+        list.innerHTML = '<span class="text-warning">Nu s-au gasit placeholder-uri. Asigura-te ca template-ul contine {NumeCamp}.</span>';
+    }
+
+    document.getElementById('templateInfo').classList.remove('d-none');
+    updateMapping();
+}
+
+
+// =========================================================================
+// SECTIUNEA 2: Excel
+// =========================================================================
+
+/**
+ * Upload fisier Excel si afisare preview.
+ */
+async function uploadExcel() {
+    const fileInput = document.getElementById('excelFile');
+    if (!fileInput.files[0]) return;
+
+    const formData = new FormData();
+    formData.append('file', fileInput.files[0]);
+
+    try {
+        const resp = await fetch('/api/upload-excel', {
+            method: 'POST',
+            body: formData
+        });
+        const data = await resp.json();
+
+        if (data.error) {
+            showError('excelError', data.error);
+            return;
+        }
+
+        hideError('excelError');
+        state.excelPath = data.path;
+        state.excelHeaders = data.headers;
+        state.sheetNames = data.sheet_names;
+        state.totalRows = data.total_rows;
+
+        // Afisam selectorul de sheet-uri (daca sunt mai multe)
+        if (data.sheet_names.length > 1) {
+            const select = document.getElementById('sheetSelect');
+            select.innerHTML = '';
+            data.sheet_names.forEach(name => {
+                const opt = document.createElement('option');
+                opt.value = name;
+                opt.textContent = name;
+                select.appendChild(opt);
+            });
+            document.getElementById('sheetSelector').classList.remove('d-none');
+        }
+
+        // Afisam preview-ul
+        document.getElementById('totalRows').textContent = data.total_rows;
+        renderPreviewTable(data.headers, data.preview_rows);
+        document.getElementById('excelPreview').classList.remove('d-none');
+
+        updateMapping();
+    } catch (err) {
+        showError('excelError', 'Eroare la incarcarea fisierului Excel.');
+    }
+}
+
+/**
+ * Schimba sheet-ul selectat si actualizeaza preview-ul.
+ */
+async function changeSheet() {
+    const sheetName = document.getElementById('sheetSelect').value;
+
+    try {
+        const resp = await fetch('/api/excel-sheet', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({
+                path: state.excelPath,
+                sheet_name: sheetName
+            })
+        });
+        const data = await resp.json();
+
+        if (data.error) {
+            showError('excelError', data.error);
+            return;
+        }
+
+        state.excelHeaders = data.headers;
+        state.totalRows = data.total_rows;
+
+        document.getElementById('totalRows').textContent = data.total_rows;
+        renderPreviewTable(data.headers, data.preview_rows);
+        updateMapping();
+    } catch (err) {
+        showError('excelError', 'Eroare la schimbarea sheet-ului.');
+    }
+}
+
+/**
+ * Randeaza tabelul de preview cu headerele si datele Excel.
+ */
+function renderPreviewTable(headers, rows) {
+    const head = document.getElementById('previewHead');
+    const body = document.getElementById('previewBody');
+
+    // Header
+    head.innerHTML = '<tr>' + headers.map(h => `<th>${h}</th>`).join('') + '</tr>';
+
+    // Randuri
+    body.innerHTML = rows.map(row =>
+        '<tr>' + headers.map(h => `<td>${row[h] || ''}</td>`).join('') + '</tr>'
+    ).join('');
+}
+
+
+// =========================================================================
+// SECTIUNEA 3: Mapare
+// =========================================================================
+
+/**
+ * Actualizeaza sectiunea de mapare cand se schimba template-ul sau Excel-ul.
+ * Auto-match: daca un placeholder are exact acelasi nume ca o coloana Excel,
+ * il selecteaza automat.
+ */
+function updateMapping() {
+    // Afisam sectiunea doar cand avem si template si Excel
+    if (!state.placeholders.length || !state.excelHeaders.length) {
+        document.getElementById('mappingSection').classList.add('d-none');
+        document.getElementById('generateSection').classList.add('d-none');
+        return;
+    }
+
+    document.getElementById('mappingSection').classList.remove('d-none');
+    document.getElementById('generateSection').classList.remove('d-none');
+
+    const body = document.getElementById('mappingBody');
+    body.innerHTML = '';
+
+    state.placeholders.forEach(placeholder => {
+        const row = document.createElement('tr');
+
+        // Coloana placeholder
+        const tdPlaceholder = document.createElement('td');
+        tdPlaceholder.innerHTML = `<code>{${placeholder}}</code>`;
+        row.appendChild(tdPlaceholder);
+
+        // Coloana dropdown Excel
+        const tdExcel = document.createElement('td');
+        const select = document.createElement('select');
+        select.className = 'form-select form-select-sm mapping-select';
+        select.dataset.placeholder = placeholder;
+        select.onchange = updateMappingStatus;
+
+        // Optiune goala
+        const emptyOpt = document.createElement('option');
+        emptyOpt.value = '';
+        emptyOpt.textContent = '-- neselectat --';
+        select.appendChild(emptyOpt);
+
+        // Optiunile din Excel
+        state.excelHeaders.forEach(header => {
+            const opt = document.createElement('option');
+            opt.value = header;
+            opt.textContent = header;
+
+            // Auto-match: comparam case-insensitive
+            if (header.toLowerCase().trim() === placeholder.toLowerCase().trim()) {
+                opt.selected = true;
+            }
+
+            select.appendChild(opt);
+        });
+
+        tdExcel.appendChild(select);
+        row.appendChild(tdExcel);
+
+        // Coloana status
+        const tdStatus = document.createElement('td');
+        tdStatus.className = 'mapping-status';
+        row.appendChild(tdStatus);
+
+        body.appendChild(row);
+    });
+
+    // Selectie coloane pentru numele fisierelor
+    const nameSelect = document.getElementById('nameColumnsSelect');
+    nameSelect.innerHTML = state.excelHeaders.map((h, i) => `
+        <div class="form-check form-check-inline">
+            <input class="form-check-input name-col-check" type="checkbox"
+                   value="${h}" id="nameCol${i}" ${i < 2 ? 'checked' : ''}>
+            <label class="form-check-label" for="nameCol${i}">${h}</label>
+        </div>
+    `).join('');
+
+    updateMappingStatus();
+}
+
+/**
+ * Actualizeaza indicatoarele vizuale de status in mapare.
+ * Verde = mapat, Rosu = nemapat.
+ */
+function updateMappingStatus() {
+    const rows = document.querySelectorAll('#mappingBody tr');
+    rows.forEach(row => {
+        const select = row.querySelector('.mapping-select');
+        const status = row.querySelector('.mapping-status');
+
+        if (select.value) {
+            status.innerHTML = '<span class="badge bg-success">OK</span>';
+        } else {
+            status.innerHTML = '<span class="badge bg-danger">Nemapat</span>';
+        }
+    });
+}
+
+
+// =========================================================================
+// SECTIUNEA 4: Generare
+// =========================================================================
+
+/**
+ * Colecteaza mapping-ul si trimite cererea de generare catre server.
+ * Descarca automat ZIP-ul cu documentele generate.
+ */
+async function generateDocuments() {
+    // Colectam mapping-ul
+    const mapping = {};
+    document.querySelectorAll('.mapping-select').forEach(select => {
+        if (select.value) {
+            mapping[select.dataset.placeholder] = select.value;
+        }
+    });
+
+    // Colectam coloanele pentru numele fisierelor
+    const nameColumns = [];
+    document.querySelectorAll('.name-col-check:checked').forEach(cb => {
+        nameColumns.push(cb.value);
+    });
+
+    // Afisam progress
+    document.getElementById('progressSection').classList.remove('d-none');
+    document.getElementById('resultSection').classList.add('d-none');
+    hideError('generateError');
+    document.getElementById('generateBtn').disabled = true;
+
+    try {
+        const resp = await fetch('/api/generate', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({
+                template_path: state.templatePath,
+                excel_path: state.excelPath,
+                sheet_name: document.getElementById('sheetSelect')?.value || null,
+                mapping: mapping,
+                name_columns: nameColumns
+            })
+        });
+
+        if (!resp.ok) {
+            const data = await resp.json();
+            throw new Error(data.error || 'Eroare necunoscuta');
+        }
+
+        // Descarcam ZIP-ul automat
+        const blob = await resp.blob();
+        const url = window.URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'documente_generate.zip';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        window.URL.revokeObjectURL(url);
+
+        // Afisam succes
+        document.getElementById('resultSection').classList.remove('d-none');
+
+    } catch (err) {
+        showError('generateError', err.message);
+    } finally {
+        document.getElementById('progressSection').classList.add('d-none');
+        document.getElementById('generateBtn').disabled = false;
+    }
+}
+
+
+// =========================================================================
+// UTILITARE UI
+// =========================================================================
+
+function showError(elementId, message) {
+    const el = document.getElementById(elementId);
+    el.textContent = message;
+    el.classList.remove('d-none');
+}
+
+function hideError(elementId) {
+    document.getElementById(elementId).classList.add('d-none');
+}
+
+// La incarcarea paginii, incarcam lista de template-uri
+document.addEventListener('DOMContentLoaded', loadTemplateList);
+</script>
+
+</body>
+</html>

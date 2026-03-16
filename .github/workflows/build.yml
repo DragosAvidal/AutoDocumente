@@ -1,0 +1,70 @@
+# GitHub Actions: Build executabile standalone pentru Windows si macOS
+# Se ruleaza automat cand se creeaza un Release pe GitHub.
+# Rezultatul: un .exe (Windows) si un .zip cu .app (macOS) atasate la Release.
+
+name: Build Executabile
+
+on:
+  release:
+    types: [published]
+
+jobs:
+  # =========================================
+  # Build Windows (.exe)
+  # =========================================
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout cod
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Instaleaza dependente
+        run: |
+          pip install -r requirements.txt
+          pip install pyinstaller
+
+      - name: Build executabil Windows
+        run: |
+          pyinstaller --name AutoDocumente --onefile --windowed --add-data "templates;templates" --add-data "static;static" --add-data "Modele;Modele" app.py
+
+      - name: Upload executabil la Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/AutoDocumente.exe
+
+  # =========================================
+  # Build macOS (.app)
+  # =========================================
+  build-macos:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout cod
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Instaleaza dependente
+        run: |
+          pip install -r requirements.txt
+          pip install pyinstaller
+
+      - name: Build executabil macOS
+        run: |
+          pyinstaller --name AutoDocumente --onefile --windowed --add-data "templates:templates" --add-data "static:static" --add-data "Modele:Modele" app.py
+
+      - name: Creeaza ZIP cu aplicatia
+        run: |
+          cd dist && zip -r AutoDocumente-macOS.zip AutoDocumente
+
+      - name: Upload executabil la Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/AutoDocumente-macOS.zip
