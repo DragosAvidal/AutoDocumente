@@ -1,0 +1,8 @@
+[project]
+name = "AutoDocumente"
+version = "1.0.0"
+description = "Generator automat de documente (diplome, adeverinte, certificate) din template-uri + Excel"
+requires-python = ">=3.9"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
